@@ -3,6 +3,8 @@ import {createClient} from "@/lib/supabase/server";
 import {enforceRateLimit} from "@/lib/security/rate-limit";
 import {propose} from "@/lib/modeler/propose.mjs";
 
+import {proposeLayout} from "@/lib/modeler/layout.mjs";
+
 const origins = new Set(["https://www.microcdlabs.com","https://microcdlabs.com"]);
 const secrets = new SecretsManagerClient({});
 const secretId = "microcdlabs/modeler/openai";
@@ -37,15 +39,15 @@ async function route(request:Request) {
       return reply({service:"microcd-modeler-ai",available:true});
     }
     if(request.headers.get("content-type")?.split(";")[0]!=="application/json") return reply({error:"JSON required."},415);
-    if(Number(request.headers.get("content-length"))>5000) return reply({error:"Request is too large."},413);
+    if(Number(request.headers.get("content-length"))>64000) return reply({error:"Request is too large."},413);
     const body=await request.text();
-    if(body.length>5000) return reply({error:"Request is too large."},413);
+    if(body.length>64000) return reply({error:"Request is too large."},413);
     let input; try {input=JSON.parse(body);} catch {return reply({error:"Invalid request."},400);}
     if(!input || typeof input!=="object") return reply({error:"Invalid request."},400);
     const limit=await enforceRateLimit(user.id,"modeler_design",20,3600);
     if(!limit.allowed) return reply({error:"Hourly design request limit reached."},429);
     const key=await serverKey();
-    try {return reply(await propose(input,key));}
+    try {return reply(input.mode === "layout" ? await proposeLayout(input,key) : await propose(input,key));}
     catch(error){
       if(error instanceof Error && "status" in error && typeof error.status==="number")
         return reply({error:error.message},error.status);
