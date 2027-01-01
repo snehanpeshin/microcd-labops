@@ -37,6 +37,16 @@ describe("file upload policy", () => {
     expect(() => validateUpload(new File([unknown], "snapshot.json", { type: "application/json" }), unknown)).toThrow("supported Modeler or Analyzer");
   });
 
+  it("normalizes accepted browser aliases to private bucket MIME types", () => {
+    const csv = new TextEncoder().encode("time,value\n0,1\n");
+    expect(validateUpload(new File([csv], "data.csv", { type: "application/csv" }), csv).contentType).toBe("text/csv");
+    expect(validateUpload(new File([csv], "data.csv", { type: "text/plain" }), csv).contentType).toBe("text/csv");
+    expect(validateUpload(new File([csv], "notes.txt", { type: "text/plain" }), csv).contentType).toBe("text/plain");
+    const zipSignature = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
+    expect(validateUpload(new File([zipSignature], "data.xlsx", { type: "application/zip" }), zipSignature).contentType).toBe("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    expect(validateUpload(new File([zipSignature], "notes.docx", { type: "application/zip" }), zipSignature).contentType).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  });
+
   it("enforces the documented byte limit", () => {
     expect(maxUploadBytes).toBe(25 * 1024 * 1024);
   });
