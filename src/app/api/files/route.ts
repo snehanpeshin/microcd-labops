@@ -3,7 +3,7 @@ import { z } from "zod";
 import { getWorkspaceIdentity } from "@/lib/auth";
 import { can, type Permission } from "@/lib/security/permissions";
 import { enforceRateLimit } from "@/lib/security/rate-limit";
-import { BetaFileScanner, validateUpload } from "@/lib/storage/file-policy";
+import { BetaFileScanner, maxUploadBytes, validateUpload } from "@/lib/storage/file-policy";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const recordSchema = z.object({
@@ -27,8 +27,14 @@ export async function POST(request: Request) {
   const requiredPermission: Permission = parsed.data.recordType === "report" ? "reports:write" : ["experiment","sample","equipment","protocol"].includes(parsed.data.recordType) ? "lab:write" : "suppliers:write";
   if (!can(identity.role, requiredPermission)) return NextResponse.json({ error: "Insufficient permission for this record type" }, { status: 403 });
 
+  // Reject oversized content before allocating another full in-memory buffer.
+  if (file.size < 1 || file.size > maxUploadBytes) return NextResponse.json({ error: "File must be between 1 byte and 25 MB" }, { status: 400 });
+
   const admin = createAdminClient();
-  const record = await admin.from(recordTables[parsed.data.recordType]).select(parsed.data.recordType === "report" ? "id,status" : "id").eq("id", parsed.data.recordId).eq("organization_id", identity.organizationId).maybeSingle();
+  let recordQuery = admin.from(recordTables[parsed.data.recordType]).select(parsed.data.recordType === "report" ? "id,status" : "id").eq("id", parsed.data.recordId).eq("organization_id", identity.organizationId);
+  // Inspections are not soft-deletable; all other supported records have deleted_at.
+  if (parsed.data.recordType !== "inspection") recordQuery = recordQuery.is("deleted_at", null);
+  const record = await recordQuery.maybeSingle();
   if (record.error || !record.data) return NextResponse.json({ error: "Record not found" }, { status: 404 });
   if (parsed.data.recordType === "report" && "status" in record.data && record.data.status === "approved") return NextResponse.json({ error: "Approved report evidence is immutable" }, { status: 409 });
 

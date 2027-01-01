@@ -61,7 +61,8 @@ export function validateUpload(file: File, bytes: Uint8Array) {
       throw new Error("JSON must be a supported Modeler or Analyzer export");
     }
   }
-  const contentType = extension === "json" ? "application/json" : file.type;
+  // Normalize browser MIME aliases to the canonical type allowed by the private bucket.
+  const contentType = allowedMimeTypes[extension][0];
   const safeName = sanitizeFilename(file.name);
   return {
     safeName,
