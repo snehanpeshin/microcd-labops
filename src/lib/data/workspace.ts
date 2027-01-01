@@ -43,7 +43,7 @@ export async function listSuppliers(identity: WorkspaceIdentity): Promise<Suppli
 export async function listComponents(identity: WorkspaceIdentity): Promise<ComponentRecord[]> {
   if (identity.demo) return demoComponents;
   const supabase = await createClient();
-  const result = await supabase.from("components").select("id,part_number,name,category,material,revision,risk,status,supplier_components(supplier_id,supplier_part_number)").eq("organization_id", identity.organizationId).is("deleted_at", null).order("part_number");
+  const result = await supabase.from("components").select("id,part_number,name,category,material,revision,risk,status,supplier_components!supplier_components_component_same_org(supplier_id,supplier_part_number)").eq("organization_id", identity.organizationId).is("deleted_at", null).order("part_number");
   return requireData(result.data, result.error).map((row) => ({ id: row.id, partNumber: row.part_number, supplierPartNumber: row.supplier_components[0]?.supplier_part_number ?? "", name: row.name, category: row.category, material: row.material, revision: row.revision, supplierIds: row.supplier_components.map((link) => link.supplier_id), risk: row.risk === "high" ? "High" : row.risk === "low" ? "Low" : "Medium", status: row.status === "obsolete" ? "Obsolete" : "Active" }));
 }
 
