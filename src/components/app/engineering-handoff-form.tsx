@@ -43,11 +43,16 @@ export function EngineeringHandoffForm({ projects, experiments }: { projects: Op
   async function attach(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!candidate || !experimentId || busy || savedExperiment) return;
+    const selectedExperiment = matches.find((experiment) => experiment.id === experimentId);
+    if (!selectedExperiment || !/^[A-Za-z0-9_-]{1,128}$/.test(selectedExperiment.id)) {
+      setMessage("Choose a valid experiment from this project.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     const body = new FormData();
     body.set("recordType", "experiment");
-    body.set("recordId", experimentId);
+    body.set("recordId", selectedExperiment.id);
     body.set("file", candidate.file);
     try {
       const response = await fetch("/api/files", { method: "POST", body });
@@ -55,7 +60,7 @@ export function EngineeringHandoffForm({ projects, experiments }: { projects: Op
         const result = await response.json().catch(() => null);
         throw new Error(result?.error || "The attachment could not be saved.");
       }
-      setSavedExperiment(experimentId);
+      setSavedExperiment(selectedExperiment.id);
       setMessage("Snapshot attached.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The attachment could not be saved.");
@@ -105,7 +110,7 @@ export function EngineeringHandoffForm({ projects, experiments }: { projects: Op
       <div className="form-field-wide flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={busy || !candidate || !experimentId || Boolean(savedExperiment)}>Attach snapshot</Button>
         {message && <span role="status" className="text-sm">{message}</span>}
-        {savedExperiment && <Link className="underline" href={`/app/experiments/${savedExperiment}`}>Open experiment</Link>}
+        {savedExperiment && <Link className="underline" href={`/app/experiments/${encodeURIComponent(savedExperiment)}`}>Open experiment</Link>}
       </div>
     </form>
   );
